@@ -99,13 +99,21 @@ Regras do encaixe:
 {"largura_fonte": 1920, "altura_fonte": 1080,
  "trilha": [{"t0": 754.0, "t1": 760.5, "modo": "crop", "x": 610, "y": 0, "w": 608, "h": 1080},
             {"t0": 760.5, "t1": 772.0, "modo": "blur"},
-            {"t0": 772.0, "t1": 790.0, "modo": "split", "caixas": [{"x":..,"y":..,"w":..,"h":..}, {...}]}]}
+            {"t0": 772.0, "t1": 790.0, "modo": "split", "caixas": [{"x":..,"y":..,"w":..,"h":..}, {...}]},
+            {"t0": 790.0, "t1": 820.0, "modo": "tela_rosto", "tela": {"x":..,"y":..,"w":..,"h":..}, "rosto": {...}}]}
 ```
 - `crop`: janela 9:16 dentro da fonte, centrada no falante ativo. `blur`: letterbox com o quadro inteiro
   sobre o mesmo vídeo desfocado. `split`: duas caixas empilhadas (cima/baixo), cada uma vira 1080×960.
+  `tela_rosto`: `tela` (16:9, em pixels da fonte) vira 1080×608 no topo; `rosto` (proporção 1080:1312, dentro do
+  cartão da webcam quando achado; altura 1,6× a do rosto, limitada pela largura do cartão; boca a ~70 % da altura,
+  o que deixa a cabeça inteira com o topo do cabelo logo abaixo da emenda) cobre os 1080×1312 de baixo.
+- Tela compartilhada: em cada amostra, o maior retângulo de bordas fortes (Canny) com ≥ 20 % da área do quadro,
+  largura/altura entre 1,2 e 2,4 e com um rosto fora dele → `tela_rosto`; caixas pela mediana do trecho,
+  uma por plano (planos vizinhos com caixas a ≤ 2 % da largura se fundem). Troca de modo na mudança de plano.
 - Falante ativo pelo movimento da boca (landmarks do mediapipe), amostrado a 5 fps; troca só se o outro
   rosto tiver ≥ 1,15× o movimento; turno mínimo de 1,0 s (trechos menores se fundem ao vizinho).
-- Sem rosto utilizável → `blur`. `layout` em `cortes.json` força o modo (`tela` → `blur`).
+- Sem rosto utilizável → `blur`. `layout` em `cortes.json` força o modo: `tela` → `tela_rosto` onde houver
+  tela + rosto, `blur` no resto; `split` → split com 2 rostos; `tela_rosto` é detectado em qualquer layout.
 
 ### legendas/<id>-<versao>.ass
 PlayRes 1080×1920. Tempos relativos ao começo do vídeo renderizado daquela versão
@@ -113,11 +121,16 @@ PlayRes 1080×1920. Tempos relativos ao começo do vídeo renderizado daquela ve
 - Karaokê: até 3 palavras por cue, em caixa alta, a palavra falada em lime (`&H0042FFB4` em ASS), demais em
   paper (`&H00F0F9F8`), contorno ink (`&H002C3330`); Impact (do sistema ou de `assets/fontes`), 92 px.
   Linha de base em ~y = 1340 (fora dos 580 px de baixo e abaixo do rosto). Quebra cue em pausa ≥ 0,4 s.
+  Nos trechos `tela_rosto` sobe para a emenda, 80 px, topo em y = 574 (`{\an8\pos(540,574)\fs80}`, ocupa ~574–650;
+  cue que quebra cresce para baixo); palavra que atravessa a troca de enquadramento vira dois eventos.
 - Gancho na tela (`gancho_tela`): topo, y ≈ 210, Impact 84 px em caixa alta, texto ink sobre caixa lime, do começo ao fim do vídeo.
+  Nos trechos `tela_rosto` da trilha fica apoiado na base da tela, 56 px, uma linha (`{\an2\pos(540,546)\fs56\bord14}`,
+  caixa até y ≈ 560), logo acima da legenda: um evento por sequência de pedaços com a mesma posição, nos tempos do
+  vídeo da versão (por isso `legenda.py` lê `reframe/<id>.json`).
 
 ### render.py
 Um passe só do FFmpeg por versão: `trim/atrim` dos trechos (teaser + corte) → para cada trecho da trilha,
-crop/scale ou blur ou split → `concat` dentro do `filter_complex` → `ass` → `loudnorm=I=-14:TP=-1:LRA=11`
+crop/scale, blur, split ou tela_rosto (tela e rosto empilhados com `vstack`) → `concat` dentro do `filter_complex` → `ass` → `loudnorm=I=-14:TP=-1:LRA=11`
 (dois passes de medição/aplicação são aceitáveis) → `libx264 -crf 18 -preset medium`, `aac 192k`, 30 fps, `+faststart`.
 Nunca concatenar arquivos já codificados.
 

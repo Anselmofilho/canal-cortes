@@ -25,11 +25,9 @@ from comum import FFMPEG, FFPROBE  # noqa: E402
 # cópia para compartilhar (WhatsApp, Slack, e-mail): alvo 9,5 MB, teto 10 MB, piso de vídeo 700 kbps
 SHARE_W, SHARE_H, SHARE_ALVO, SHARE_TETO = 720, 1280, 9.5e6, 10e6
 SHARE_AUDIO_K, SHARE_PISO_K = 96, 700
-# Selo do canal: cartão com foto, nome e "vídeo completo no YouTube", logo abaixo da legenda. Só entra quando
-# o vídeo de origem é de um canal desta lista (uploader_id em fonte.info.json; para arquivo local, o --canal do
-# baixar.py) e o PNG existe. Para usar o seu, troque assets/selo-canal.png e a lista.
+# Selo do canal: cartão com foto, nome e "vídeo completo no YouTube", logo abaixo da legenda. Só entra quando o
+# usuário pede (--selo) e o PNG existe: ocupa muito espaço para ir em todo corte. Para usar o seu, troque o PNG.
 SELO = Path(__file__).resolve().parent.parent / "assets" / "selo-canal.png"
-CANAIS_COM_SELO = {"@Anselmo_Filho"}
 SELO_Y, SELO_ENTRA = 1385, 0.5  # topo do selo (a legenda termina por volta de y=1340) e quando ele aparece (s)
 FPS = 30
 W, H = 1080, 1920
@@ -133,6 +131,12 @@ def filtro_modo(i, item, wf, hf):
         e = f"scale={W}:{H // 2}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H // 2}"
         return (f"[p{i}]split[c{i}a][c{i}b];[c{i}a]{caixa(c1, wf, hf)},{e}[s{i}a];[c{i}b]{caixa(c2, wf, hf)},{e}[s{i}b];"
                 f"[s{i}a][s{i}b]vstack,setsar=1[q{i}]")
+    if modo == "tela_rosto":
+        # tela 16:9 na largura cheia em cima (1080x608); rosto preenchendo o resto (1080x1312), sem barras
+        hr = H - 608
+        return (f"[p{i}]split[t{i}a][t{i}b];[t{i}a]{caixa(item['tela'], wf, hf)},scale={W}:608:flags=lanczos,setsar=1[u{i}a];"
+                f"[t{i}b]{caixa(item['rosto'], wf, hf)},scale={W}:{hr}:force_original_aspect_ratio=increase:flags=lanczos,"
+                f"crop={W}:{hr},setsar=1[u{i}b];[u{i}a][u{i}b]vstack[q{i}]")
     if modo == "blur":
         # fundo: quadro cortado para 9:16, reduzido, desfocado e ampliado (mais barato que desfocar em 1080x1920)
         return (f"[p{i}]split[f{i}a][f{i}b];"
@@ -175,7 +179,7 @@ def medir_loudnorm(entradas, trs, bases):
             f"measured_LRA={j['input_lra']}:measured_thresh={j['input_thresh']}:offset={j['target_offset']}:linear=true")
 
 
-def renderizar(pasta, corte, versao, forcar):
+def renderizar(pasta, corte, versao, forcar, selo=False):
     cid = corte["id"]
     fonte = pasta / "fonte.mp4"
     ass = pasta / "legendas" / f"{cid}-{versao}.ass"
@@ -194,9 +198,7 @@ def renderizar(pasta, corte, versao, forcar):
     trs = trechos(corte, versao)
     tl = linha_do_tempo(pasta, corte, versao)
     entradas, bases = entradas_ffmpeg(fonte, trs)
-    info_fonte = pasta / "fonte.info.json"
-    com_selo = (SELO.exists() and info_fonte.exists()
-                and json.loads(info_fonte.read_text(encoding="utf-8")).get("uploader_id") in CANAIS_COM_SELO)
+    com_selo = selo and SELO.exists()
 
     partes = []
     for k in range(len(trs)):
@@ -289,6 +291,7 @@ def main():
     # padrão: a teaser; a cronológica só quando o corte não tem teaser
     ap.add_argument("--versao", choices=["padrao", "cronologica", "teaser", "ambas"], default="padrao")
     ap.add_argument("--forcar", action="store_true")
+    ap.add_argument("--selo", action="store_true", help="põe o selo do canal (assets/selo-canal.png); só quando o usuário pedir")
     ap.add_argument("--so-share", action="store_true", help="só refaz a cópia 720p a partir do master existente")
     a = ap.parse_args()
     pasta = a.pasta.expanduser().resolve()
@@ -308,7 +311,7 @@ def main():
             if velhos:
                 print(f"aviso: {f.name} é mais velho que {', '.join(velhos)}; rode sem --so-share para refazer o master")
     else:
-        feitos = [renderizar(pasta, corte, v, a.forcar) for v in versoes]
+        feitos = [renderizar(pasta, corte, v, a.forcar, a.selo) for v in versoes]
     copias = [compartilhar(f, a.forcar) for f in feitos]
     print("ok: " + ", ".join(str(f) for f in feitos + copias))
 

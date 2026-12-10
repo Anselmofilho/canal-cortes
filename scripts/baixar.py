@@ -5,8 +5,8 @@ Uso: baixar.py <link ou arquivo> PASTA [--canal @handle] [--cookies chrome|firef
 
 Link: baixa na melhor resolução com o yt-dlp do venv.
 Arquivo local (o bruto da gravação, por exemplo): copia .mp4 como está; outro formato é remuxado para mp4
-(e recodificado se o remux falhar). --canal grava o dono do vídeo em fonte.info.json, que é o que liga o
-selo do canal no render (num link, o yt-dlp já grava o canal sozinho).
+(e recodificado se o remux falhar). --canal grava o dono do vídeo em fonte.info.json (num link, o yt-dlp
+já grava o canal sozinho).
 """
 import argparse
 import json

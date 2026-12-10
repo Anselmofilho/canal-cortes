@@ -72,7 +72,7 @@ local baixa o modelo (~1,6 GB). Para trocar depois, rode `--transcricao` de novo
 "$PY" "$SKILL_DIR/scripts/janelas.py" "$PASTA"                # 12 min, 2 min de sobreposição
 ```
 Prefira o arquivo bruto quando o usuário tiver: tem mais qualidade que o baixado e não depende do
-yt-dlp. Com arquivo do próprio canal, passe `--canal` (é o que liga o selo no render). Num link com
+yt-dlp. Com arquivo do próprio canal, passe `--canal`. Num link com
 restrição, `--cookies firefox` (no Windows o Chrome costuma bloquear a leitura dos cookies).
 Transcrição com tempo por palavra: a borda do corte se decide no primeiro segundo, e só a
 palavra dá essa precisão. Use a melhor resolução: o maior ganho visual vem da fonte.
@@ -163,7 +163,8 @@ Para cada corte aprovado:
 ```
 Olhe os 12 frames (abra as imagens) e grave em `cortes.json` o `layout`: `rosto` (uma pessoa em foco),
 `split` (duas pessoas conversando, ambas no quadro na maior parte) ou `tela` (slide, tela, plano aberto
-sem rosto útil). Descarte o corte se o falante nem aparece no trecho ou se o som vem de outra fonte.
+sem rosto útil). Tela compartilhada com cartão da webcam não precisa de layout: o reframe acha sozinho, trecho
+a trecho, e usa `tela_rosto` (ver passo 5); com `tela`, o que não for tela + rosto vai para blur. Descarte o corte se o falante nem aparece no trecho ou se o som vem de outra fonte.
 Se 25 % ou mais do corte é tela, ajuste `gancho_tela` e `titulo` para nomear o que aparece.
 
 ### 4b. Revisar as palavras da legenda
@@ -180,15 +181,19 @@ Cuidado para a chave não corrigir uma ocorrência legítima da mesma palavra em
 "$PY" "$SKILL_DIR/scripts/render.py"  "$PASTA" <id>          # padrão: teaser (ou cronológica sem teaser)
 ```
 - Reframe segue quem fala pela boca, com histerese; plano sem rosto vai para letterbox com fundo desfocado.
+- Tela compartilhada (janela grande de bordas nítidas + rosto fora dela, como o cartão da webcam) vira
+  `tela_rosto`: a tela 16:9 na largura cheia em cima (1080×608) e o rosto preenchendo o resto (1080×1312), com a
+  cabeça inteira (topo do cabelo logo abaixo da tela); headline e legenda ficam empilhadas na emenda. Detecção
+  automática por trecho: o corte pode alternar câmera aberta (crop) e tela, com a troca seca na mudança de plano.
 - Visual padrão: Impact em caixa alta (a do sistema; para outra fonte, ponha o .ttf em `assets/fontes/`,
   carregada pelo `fontsdir` do render), ink `#30332C`, lime `#B4FF42`, paper `#F8F9F0`. Para usar as cores
   da sua marca, troque as constantes no topo de `scripts/legenda.py`.
 - Legenda karaokê de até 3 palavras: paper com contorno ink, a palavra falada em lime; fora da área coberta
-  pela interface (~580 px de baixo) e longe do rosto.
-- Headline (gancho) no topo durante o vídeo inteiro (dá o contexto a quem entra no meio): ink sobre caixa lime.
-- **Selo do canal:** corte de vídeo de um canal listado em `CANAIS_COM_SELO` (`scripts/render.py`) sai com
-  `assets/selo-canal.png` abaixo da legenda, automático. Com arquivo local, o canal vem do `--canal` do
-  `baixar.py`. Outros vídeos saem sem selo.
+  pela interface (~580 px de baixo) e longe do rosto; nos trechos `tela_rosto`, sobre a emenda (80 px).
+- Headline (gancho) durante o vídeo inteiro (dá o contexto a quem entra no meio): ink sobre caixa lime, no topo;
+  nos trechos `tela_rosto`, apoiada na base da tela, logo acima da legenda (troca seca junto com o enquadramento).
+- **Selo do canal:** só quando o usuário pedir: `render.py ... --selo` põe `assets/selo-canal.png` abaixo da
+  legenda. Sem pedido, sem selo (ocupa muito espaço).
 - Render em um passe só por versão (concatenar arquivos codificados desloca o lip sync), -14 LUFS.
 - **Cópia para compartilhar:** depois de cada master, o `render.py` grava `render/share/<id>-<versao>.mp4`
   (720×1280, ~9,5 MB, nunca acima do bitrate do master) para mandar por WhatsApp ou e-mail. É só entrega:
